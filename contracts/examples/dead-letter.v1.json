@@ -1,0 +1,12 @@
+{
+  "eventType": "PaymentDlq",
+  "eventVersion": 1,
+  "occurredAt": "2026-12-16T10:20:00Z",
+  "correlationId": null,
+  "sourceTopic": "payments",
+  "sourcePartition": 3,
+  "sourceOffset": 42,
+  "originalKey": "tok_b8de1e259f28c473415763c01e08961a",
+  "originalPayloadBase64": "eyJwYXltZW50X2lkIjoieCJ9",
+  "error": "Unbekanntes Pflichtfeld: paymentId fehlt"
+}

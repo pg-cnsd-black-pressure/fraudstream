@@ -1,0 +1,12 @@
+{
+  "eventId": "6f1c1a52-9d0e-4f4a-8f6e-2a1b7c9d0e11",
+  "eventType": "PaymentAuthorized",
+  "eventVersion": 1,
+  "occurredAt": "2026-12-16T10:15:30Z",
+  "correlationId": "corr-1001",
+  "paymentId": "36d4485d-4634-3607-8dc1-671a6bce64b1",
+  "cardToken": "tok_b8de1e259f28c473415763c01e08961a",
+  "amountMinor": 12500,
+  "currency": "EUR",
+  "merchantId": "shop-01"
+}

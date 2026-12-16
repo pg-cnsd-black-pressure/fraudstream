@@ -1,0 +1,33 @@
+# CODEOWNERS – Einzelanteile je Block.
+# Platzhalter @B1–@B5 im ersten Treffen durch GitHub-Benutzernamen ersetzen
+# (bei Teams: @org/team-name). Gegenlesen im Ring: B1 → B2 → B3 → B4 → B5 → B1.
+
+# Standard: B3 (Verträge, Koordination)
+*                         @B3
+
+# B3 – Eingang, Verträge und Koordination
+/contracts/               @B3
+/shared/                  @B3
+/AGENTS.md                @B3
+/CODEOWNERS               @B3
+/Makefile                 @B4
+/services/payment-api/    @B3
+/services/bank-mock/      @B3
+
+# B1 – Zustandsbehaftete Prüfung
+/services/fraud-detector/ @B1
+
+# B2 – Event Sourcing und Leseseite
+/services/case-service/   @B2
+/services/query-service/  @B2
+
+# B4 – Plattform und Auslieferung
+/deploy/                  @B4
+/.github/                 @B4
+
+# B5 – Messen und Nachweisen
+/load/                    @B5
+/monitoring/              @B5
+
+# Doku: Kapitel gehören verschiedenen Blöcken
+/docs/                    @B1 @B2 @B3 @B4 @B5

@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fraudstream.example/contracts/schemas/case-resolved.v1.json",
+  "title": "CaseResolved",
+  "description": "Eine Analystin hat den Fall entschieden. Schluessel: caseId.",
+  "type": "object",
+  "required": [
+    "eventId",
+    "eventType",
+    "eventVersion",
+    "occurredAt",
+    "correlationId",
+    "caseId",
+    "paymentId",
+    "resolution",
+    "analyst"
+  ],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "eventType": { "const": "CaseResolved" },
+    "eventVersion": { "const": 1 },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "correlationId": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "caseId": {
+      "type": "string",
+      "pattern": "^case-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "paymentId": { "type": "string", "format": "uuid" },
+    "resolution": {
+      "type": "string",
+      "enum": ["FRAUD_CONFIRMED", "RELEASED"]
+    },
+    "analyst": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "comment": { "type": "string", "maxLength": 1000 }
+  }
+}

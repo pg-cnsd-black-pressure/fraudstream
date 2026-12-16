@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fraudstream.example/contracts/schemas/payment-decision.v1.json",
+  "title": "PaymentDecision",
+  "description": "Genau ein automatisches Ergebnis je Zahlung. Schluessel: cardToken.",
+  "type": "object",
+  "required": [
+    "eventId",
+    "eventType",
+    "eventVersion",
+    "occurredAt",
+    "correlationId",
+    "paymentId",
+    "cardToken",
+    "decision",
+    "triggeredRules",
+    "ruleVersion"
+  ],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "eventType": { "const": "PaymentDecision" },
+    "eventVersion": { "const": 1 },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "correlationId": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "paymentId": { "type": "string", "format": "uuid" },
+    "cardToken": { "type": "string", "pattern": "^tok_[0-9a-f]{32}$" },
+    "decision": {
+      "type": "string",
+      "enum": ["APPROVE", "DECLINE", "MANUAL_REVIEW"]
+    },
+    "triggeredRules": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "uniqueItems": true
+    },
+    "ruleVersion": { "type": "string", "minLength": 1, "maxLength": 64 }
+  }
+}

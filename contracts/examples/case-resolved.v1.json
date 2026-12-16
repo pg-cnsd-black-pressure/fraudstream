@@ -1,0 +1,12 @@
+{
+  "eventId": "2d3e4f5a-6b7c-4d8e-9f0a-1b2c3d4e5f60",
+  "eventType": "CaseResolved",
+  "eventVersion": 1,
+  "occurredAt": "2026-12-16T10:30:00Z",
+  "correlationId": "corr-1001",
+  "caseId": "case-36d4485d-4634-3607-8dc1-671a6bce64b1",
+  "paymentId": "36d4485d-4634-3607-8dc1-671a6bce64b1",
+  "resolution": "FRAUD_CONFIRMED",
+  "analyst": "analyst-01",
+  "comment": "Ungewöhnliche Zahlungsaktivität bestätigt"
+}

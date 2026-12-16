@@ -1,0 +1,463 @@
+openapi: 3.1.0
+info:
+  title: FraudStream API
+  version: 1.0.0
+  description: |
+    Verbindliche REST-Schnittstelle von FraudStream (Vertrags-Freeze 17.12.2026).
+    Pfadgruppen gehören genau einem Dienst:
+    - POST /api/v1/payments -> payment-api
+    - GET /api/v1/payments/{id}, GET /api/v1/cases, GET /api/v1/cases/{id} -> query-service
+    - POST /api/v1/case-resolutions -> case-service
+
+    Fehler sind RFC 9457 Problem Details (application/problem+json) mit der Erweiterung `code`.
+    Ableitungen (paymentId, cardToken, caseId), Statuswerte und Topics stehen in contracts/README.md.
+paths:
+  /api/v1/payments:
+    post:
+      operationId: authorizePayment
+      summary: Zahlung im Checkout autorisieren
+      tags: [payment-api]
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: >-
+            Schlüssel je Zahlversuch. Eine Wiederholung mit demselben Schlüssel
+            und derselben Händler-ID ergibt dieselbe paymentId.
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9._~-]{8,128}$'
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentRequest'
+      responses:
+        '201':
+          description: >-
+            Bank hat autorisiert und PaymentAuthorized ist mit acks=all in
+            das Topic payments geschrieben.
+          headers:
+            Location:
+              description: Statusadresse der Zahlung
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentAccepted'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '402':
+          $ref: '#/components/responses/BankDeclined'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/payments/{id}:
+    get:
+      operationId: getPaymentStatus
+      summary: Zahlungsstatus abfragen
+      tags: [query-service]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Aktueller Stand aus der Leseprojektion.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentStatusResponse'
+        '404':
+          $ref: '#/components/responses/PaymentNotFound'
+  /api/v1/cases:
+    get:
+      operationId: listCases
+      summary: Fälle auflisten
+      tags: [query-service]
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Ohne Angabe werden alle Fälle geliefert.
+          schema:
+            type: string
+            enum: [open, resolved]
+      responses:
+        '200':
+          description: Fallliste.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CaseList'
+  /api/v1/cases/{id}:
+    get:
+      operationId: getCase
+      summary: Fall mit Verlauf abfragen
+      tags: [query-service]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^case-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      responses:
+        '200':
+          description: Fall mit Ereignisverlauf.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CaseDetail'
+        '404':
+          $ref: '#/components/responses/CaseNotFound'
+  /api/v1/case-resolutions:
+    post:
+      operationId: resolveCase
+      summary: Fallentscheidung anlegen
+      tags: [case-service]
+      parameters:
+        - name: X-Correlation-Id
+          in: header
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CaseResolutionRequest'
+      responses:
+        '201':
+          description: Fallentscheidung gespeichert; CaseResolved ist geschrieben.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CaseResolutionAccepted'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '404':
+          $ref: '#/components/responses/CaseNotFound'
+        '409':
+          $ref: '#/components/responses/CaseAlreadyResolved'
+components:
+  responses:
+    BadRequest:
+      description: Ungültige Syntax oder ungültige Kopfzeile.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          example:
+            type: https://fraudstream.example/problems/validation
+            title: Invalid request
+            status: 400
+            detail: Idempotency-Key fehlt oder hat ein ungültiges Format.
+            code: VALIDATION_ERROR
+    ValidationFailed:
+      description: Fachlich ungültige Eingabe, z. B. amountMinor <= 0.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          example:
+            type: https://fraudstream.example/problems/validation
+            title: Validation failed
+            status: 422
+            detail: amountMinor muss größer als 0 sein.
+            code: VALIDATION_ERROR
+    BankDeclined:
+      description: Bank hat abgelehnt; es wurde kein Ereignis geschrieben.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          example:
+            type: https://fraudstream.example/problems/bank-declined
+            title: Bank declined
+            status: 402
+            detail: Die Bank hat die Autorisierung abgelehnt.
+            code: BANK_DECLINED
+    ServiceUnavailable:
+      description: >-
+        Bank nicht rechtzeitig (3 s Timeout) oder Kafka nicht erreichbar.
+        Der Shop wiederholt mit demselben Idempotency-Key.
+      headers:
+        Retry-After:
+          description: Wartezeit in Sekunden bis zum nächsten Versuch
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          examples:
+            bankTimeout:
+              value:
+                type: https://fraudstream.example/problems/bank-timeout
+                title: Bank timeout
+                status: 503
+                detail: Die Bank hat nicht innerhalb von 3 s geantwortet.
+                code: BANK_TIMEOUT
+            kafkaUnavailable:
+              value:
+                type: https://fraudstream.example/problems/kafka-unavailable
+                title: Kafka unavailable
+                status: 503
+                detail: Kafka hat das Ereignis nicht innerhalb von 2 s bestätigt.
+                code: KAFKA_UNAVAILABLE
+    PaymentNotFound:
+      description: Zahlung unbekannt oder noch nicht sichtbar.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          example:
+            type: https://fraudstream.example/problems/not-found
+            title: Payment not found
+            status: 404
+            detail: Für diese paymentId liegt noch kein Stand vor.
+            code: PAYMENT_NOT_FOUND
+    CaseNotFound:
+      description: Fall unbekannt.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          example:
+            type: https://fraudstream.example/problems/not-found
+            title: Case not found
+            status: 404
+            detail: Für diese caseId liegt kein Fall vor.
+            code: CASE_NOT_FOUND
+    CaseAlreadyResolved:
+      description: Der Fall wurde bereits entschieden.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          example:
+            type: https://fraudstream.example/problems/conflict
+            title: Case already resolved
+            status: 409
+            detail: Für diesen Fall liegt bereits eine Fallentscheidung vor.
+            code: CASE_ALREADY_RESOLVED
+  schemas:
+    PaymentRequest:
+      type: object
+      additionalProperties: false
+      required: [cardNumber, amountMinor, currency, merchantId]
+      properties:
+        cardNumber:
+          type: string
+          pattern: '^[0-9]{12,19}$'
+          description: >-
+            Kartennummer nur Ziffern. Wird sofort durch den Karten-Token ersetzt
+            und nie in Kafka, Logs oder Datenbank geschrieben.
+        amountMinor:
+          type: integer
+          minimum: 1
+          description: Betrag in kleinster Währungseinheit (z. B. Cent)
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          description: ISO-4217-Währungscode
+        merchantId:
+          type: string
+          minLength: 1
+          maxLength: 64
+    PaymentAccepted:
+      type: object
+      required: [paymentId, status, statusUrl]
+      properties:
+        paymentId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [IN_REVIEW]
+        statusUrl:
+          type: string
+    PaymentStatus:
+      type: string
+      enum: [IN_REVIEW, MANUAL_REVIEW, APPROVED, DECLINED]
+    Decision:
+      type: string
+      enum: [APPROVE, DECLINE, MANUAL_REVIEW]
+    PaymentStatusResponse:
+      type: object
+      required: [paymentId, status, triggeredRules, updatedAt]
+      properties:
+        paymentId:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/PaymentStatus'
+        decision:
+          oneOf:
+            - $ref: '#/components/schemas/Decision'
+            - type: 'null'
+        triggeredRules:
+          type: array
+          items:
+            type: string
+          default: []
+        ruleVersion:
+          type:
+            - string
+            - 'null'
+        caseId:
+          type:
+            - string
+            - 'null'
+          pattern: '^case-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        updatedAt:
+          type: string
+          format: date-time
+          description: occurredAt des jüngsten Ereignisses (nicht Schreibzeit)
+    CaseStatus:
+      type: string
+      enum: [OPEN, RESOLVED]
+    Resolution:
+      type: string
+      enum: [FRAUD_CONFIRMED, RELEASED]
+    CaseSummary:
+      type: object
+      required: [caseId, paymentId, status, openedAt]
+      properties:
+        caseId:
+          type: string
+          pattern: '^case-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        paymentId:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/CaseStatus'
+        resolution:
+          oneOf:
+            - $ref: '#/components/schemas/Resolution'
+            - type: 'null'
+        openedAt:
+          type: string
+          format: date-time
+        resolvedAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+    CaseList:
+      type: object
+      required: [cases]
+      properties:
+        cases:
+          type: array
+          items:
+            $ref: '#/components/schemas/CaseSummary'
+    CaseHistoryEntry:
+      type: object
+      required: [eventType, occurredAt]
+      properties:
+        eventType:
+          type: string
+          enum: [CaseOpened, CaseResolved]
+        occurredAt:
+          type: string
+          format: date-time
+        resolution:
+          oneOf:
+            - $ref: '#/components/schemas/Resolution'
+            - type: 'null'
+        analyst:
+          type:
+            - string
+            - 'null'
+        comment:
+          type:
+            - string
+            - 'null'
+    CaseDetail:
+      allOf:
+        - $ref: '#/components/schemas/CaseSummary'
+        - type: object
+          required: [history]
+          properties:
+            history:
+              type: array
+              items:
+                $ref: '#/components/schemas/CaseHistoryEntry'
+    CaseResolutionRequest:
+      type: object
+      additionalProperties: false
+      required: [caseId, resolution, analyst]
+      properties:
+        caseId:
+          type: string
+          pattern: '^case-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        resolution:
+          $ref: '#/components/schemas/Resolution'
+        analyst:
+          type: string
+          minLength: 1
+          maxLength: 64
+        comment:
+          type: string
+          maxLength: 1000
+    CaseResolutionAccepted:
+      type: object
+      required: [caseId, paymentId, resolution, resolvedAt]
+      properties:
+        caseId:
+          type: string
+          pattern: '^case-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        paymentId:
+          type: string
+          format: uuid
+        resolution:
+          $ref: '#/components/schemas/Resolution'
+        resolvedAt:
+          type: string
+          format: date-time
+    ProblemDetail:
+      type: object
+      required: [title, status, code]
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        code:
+          type: string
+          enum:
+            - VALIDATION_ERROR
+            - BANK_DECLINED
+            - BANK_TIMEOUT
+            - KAFKA_UNAVAILABLE
+            - PAYMENT_NOT_FOUND
+            - CASE_NOT_FOUND
+            - CASE_ALREADY_RESOLVED
